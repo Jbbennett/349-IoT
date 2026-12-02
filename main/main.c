@@ -33,6 +33,12 @@
 #define SERVO_POSITION_MAX    1000
 #define TELEMETRY_STALE_MS    3000
 
+#if defined(CONFIG_SOLAR_TEST_MODE) && CONFIG_SOLAR_TEST_MODE
+#define SOLAR_TEST_MODE_ENABLED 1
+#else
+#define SOLAR_TEST_MODE_ENABLED 0
+#endif
+
 static const char *TAG = "solar_tracker";
 static EventGroupHandle_t wifi_event_group;
 static int wifi_retry_count;
@@ -76,7 +82,7 @@ static int format_status_json(const telemetry_t *snapshot, char *buffer,
         "],\"elevation_position\":%u,\"azimuth_position\":%u,"
         "\"elevation_deg\":%u.%u,\"azimuth_deg\":%u.%u,"
         "\"sample_count\":%" PRIu64 ",\"uptime_ms\":%" PRId64
-        ",\"online\":%s}",
+        ",\"online\":%s,\"test_mode\":%s}",
         snapshot->ldr[0], snapshot->ldr[1], snapshot->ldr[2],
         snapshot->ldr[3], (unsigned)snapshot->elevation_position,
         (unsigned)snapshot->azimuth_position,
@@ -84,7 +90,8 @@ static int format_status_json(const telemetry_t *snapshot, char *buffer,
         (unsigned)(elevation_tenths % 10),
         (unsigned)(azimuth_tenths / 10),
         (unsigned)(azimuth_tenths % 10),
-        snapshot->sample_count, uptime_ms, online ? "true" : "false");
+        snapshot->sample_count, uptime_ms, online ? "true" : "false",
+        SOLAR_TEST_MODE_ENABLED ? "true" : "false");
 }
 
 static void wifi_event_handler(void *arg, esp_event_base_t event_base,
@@ -328,6 +335,40 @@ static void publish_sensor_values(void)
     }
 }
 
+static uint32_t test_triangle_wave(uint32_t phase)
+{
+    phase %= 120;
+    return phase <= 60 ? phase : 120 - phase;
+}
+
+static void test_telemetry_task(void *arg)
+{
+    (void)arg;
+    uint32_t sample = 0;
+
+    ESP_LOGW(TAG,
+             "TEST MODE: generating synthetic telemetry; STM32 UART is disabled");
+
+    for (;;) {
+        uint32_t values[6];
+        const uint32_t phase = sample % 120;
+
+        for (size_t i = 0; i < 4; ++i) {
+            const uint32_t sensor_phase =
+                (phase + (uint32_t)i * 30) % 120;
+            values[i] = 900 + test_triangle_wave(sensor_phase) * 45;
+        }
+        values[4] = 300 + test_triangle_wave(phase) * 7;
+        values[5] =
+            250 + test_triangle_wave((phase + 30) % 120) * 8;
+
+        update_telemetry(values);
+        publish_sensor_values();
+        ++sample;
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+}
+
 static void uart_rx_task(void *arg)
 {
     (void)arg;
@@ -417,12 +458,18 @@ void app_main(void)
 
     connect_wifi();
     start_mqtt();
-    start_stm32_uart();
 
-    BaseType_t task_result = xTaskCreate(
-        uart_rx_task, "stm32_uart_rx", 4096, NULL, 5, NULL);
+    BaseType_t task_result;
+    if (SOLAR_TEST_MODE_ENABLED) {
+        task_result = xTaskCreate(
+            test_telemetry_task, "telemetry_test", 4096, NULL, 5, NULL);
+    } else {
+        start_stm32_uart();
+        task_result = xTaskCreate(
+            uart_rx_task, "stm32_uart_rx", 4096, NULL, 5, NULL);
+    }
     if (task_result != pdPASS) {
-        ESP_LOGE(TAG, "Could not create STM32 UART task");
+        ESP_LOGE(TAG, "Could not create telemetry task");
         abort();
     }
 }

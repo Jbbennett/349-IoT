@@ -3,24 +3,189 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Solar Tracker</title>
+    <meta name="theme-color" content="#0b1014">
+    <meta name="description" content="Live telemetry from the solar tracker: light sensor readings, commanded angles, and system health.">
+    <title>Solar Tracker · Live Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/dashboard.css">
     <script src="/dashboard.js" defer></script>
   </head>
   <body>
-    <main>
-      <h1>Solar tracker</h1>
-      <p id="status" class="offline">Waiting for ESP32 telemetry</p>
-      <div class="grid">
-        <section class="card"><h2>Elevation</h2><div class="value" id="elevation">--</div></section>
-        <section class="card"><h2>Azimuth</h2><div class="value" id="azimuth">--</div></section>
-        <section class="card"><h2>PA4 / LDR 1</h2><div class="value" id="ldr0">--</div></section>
-        <section class="card"><h2>PA6 / LDR 2</h2><div class="value" id="ldr1">--</div></section>
-        <section class="card"><h2>PA7 / LDR 3</h2><div class="value" id="ldr2">--</div></section>
-        <section class="card"><h2>PB0 / LDR 4</h2><div class="value" id="ldr3">--</div></section>
-        <section class="card"><h2>Samples received</h2><div class="value" id="samples">0</div></section>
-      </div>
-      <p class="muted">Angles are estimates from the STM32 servo commands.</p>
-    </main>
+    <div class="page-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Solar Tracker dashboard">
+          <span class="brand-mark" aria-hidden="true">☼</span>
+          <span>SOLAR<span class="brand-light">TRACKER</span></span>
+        </a>
+        <div class="topbar-meta">
+          <span class="system-label" id="telemetry-source">
+            <span class="system-dot" aria-hidden="true"></span>
+            <span id="telemetry-source-label">ESP32 TELEMETRY</span>
+          </span>
+          <button class="refresh-button" id="refresh" type="button">
+            <span aria-hidden="true">↻</span> Refresh
+          </button>
+        </div>
+      </header>
+
+      <main>
+        <section class="intro">
+          <div>
+            <p class="eyebrow">LIVE SYSTEM OVERVIEW</p>
+            <h1>Follow the <span>light.</span></h1>
+            <p class="intro-copy">A real-time view of your tracker’s sensors, movement, and connection health.</p>
+          </div>
+          <div class="connection-card" aria-live="polite">
+            <span class="connection-indicator offline" id="status-indicator" aria-hidden="true"></span>
+            <div>
+              <p class="connection-label">SYSTEM STATUS</p>
+              <p class="connection-value" id="status">Connecting to tracker…</p>
+              <p class="connection-detail" id="updated">Waiting for first reading</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="section-block" aria-labelledby="motion-heading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">POSITION</p>
+              <h2 id="motion-heading">Tracker movement</h2>
+            </div>
+            <span class="section-note">Commanded angle estimates · 0–180°</span>
+          </div>
+          <div class="motion-grid">
+            <article class="motion-card">
+              <div class="motion-card-top">
+                <div class="axis-icon elevation-icon" aria-hidden="true">↗</div>
+                <span class="axis-name">ELEVATION</span>
+              </div>
+              <div class="motion-reading"><span id="elevation">--</span><span class="unit">°</span></div>
+              <div class="angle-track" role="progressbar" aria-label="Elevation command" aria-valuemin="0" aria-valuemax="180">
+                <span id="elevation-bar"></span>
+              </div>
+              <div class="track-labels"><span>0°</span><span>90°</span><span>180°</span></div>
+            </article>
+            <article class="motion-card">
+              <div class="motion-card-top">
+                <div class="axis-icon azimuth-icon" aria-hidden="true">⟳</div>
+                <span class="axis-name">AZIMUTH</span>
+              </div>
+              <div class="motion-reading"><span id="azimuth">--</span><span class="unit">°</span></div>
+              <div class="angle-track" role="progressbar" aria-label="Azimuth command" aria-valuemin="0" aria-valuemax="180">
+                <span id="azimuth-bar"></span>
+              </div>
+              <div class="track-labels"><span>0°</span><span>90°</span><span>180°</span></div>
+            </article>
+          </div>
+          <p class="fine-print">Angles are estimates from servo commands. The servos do not provide actual position feedback.</p>
+        </section>
+
+        <section class="section-block" aria-labelledby="sensors-heading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">LIGHT SENSORS</p>
+              <h2 id="sensors-heading">Sensor readings</h2>
+            </div>
+            <span class="section-note">Raw ADC counts · 0–4095</span>
+          </div>
+          <div class="sensor-grid">
+            <article class="sensor-card">
+              <div class="sensor-card-head"><span class="sensor-dot sensor-a" aria-hidden="true"></span><span class="sensor-name">R4 <span>/ PA4</span></span></div>
+              <p class="sensor-value" id="ldr0">--</p>
+              <div class="sensor-track"><span id="ldr0-bar"></span></div>
+              <p class="sensor-scale"><span>ADC level</span><span id="ldr0-percent">--</span></p>
+            </article>
+            <article class="sensor-card">
+              <div class="sensor-card-head"><span class="sensor-dot sensor-b" aria-hidden="true"></span><span class="sensor-name">R5 <span>/ PA6</span></span></div>
+              <p class="sensor-value" id="ldr1">--</p>
+              <div class="sensor-track"><span id="ldr1-bar"></span></div>
+              <p class="sensor-scale"><span>ADC level</span><span id="ldr1-percent">--</span></p>
+            </article>
+            <article class="sensor-card">
+              <div class="sensor-card-head"><span class="sensor-dot sensor-c" aria-hidden="true"></span><span class="sensor-name">R6 <span>/ PA7</span></span></div>
+              <p class="sensor-value" id="ldr2">--</p>
+              <div class="sensor-track"><span id="ldr2-bar"></span></div>
+              <p class="sensor-scale"><span>ADC level</span><span id="ldr2-percent">--</span></p>
+            </article>
+            <article class="sensor-card">
+              <div class="sensor-card-head"><span class="sensor-dot sensor-d" aria-hidden="true"></span><span class="sensor-name">R7 <span>/ PB0</span></span></div>
+              <p class="sensor-value" id="ldr3">--</p>
+              <div class="sensor-track"><span id="ldr3-bar"></span></div>
+              <p class="sensor-scale"><span>ADC level</span><span id="ldr3-percent">--</span></p>
+            </article>
+          </div>
+          <div class="summary-grid">
+            <article class="summary-card">
+              <span class="summary-icon" aria-hidden="true">∑</span>
+              <div><p class="summary-label">MEAN ADC</p><p class="summary-value" id="mean">--</p></div>
+              <span class="summary-unit">counts</span>
+            </article>
+            <article class="summary-card">
+              <span class="summary-icon spread-icon" aria-hidden="true">↕</span>
+              <div><p class="summary-label">CHANNEL SPREAD</p><p class="summary-value" id="spread">--</p></div>
+              <span class="summary-unit">max − min</span>
+            </article>
+          </div>
+          <p class="fine-print">ADC percentage is relative to the 12-bit input range, not a calibrated lux measurement.</p>
+        </section>
+
+        <section class="section-block" aria-labelledby="history-heading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">RECENT HISTORY</p>
+              <h2 id="history-heading">Light level over time</h2>
+            </div>
+            <span class="section-note">Last 60 seconds · ADC counts</span>
+          </div>
+          <div class="chart-card">
+            <div class="chart-legend" aria-label="Sensor chart legend">
+              <span><i class="legend-dot sensor-a"></i>R4 / PA4</span>
+              <span><i class="legend-dot sensor-b"></i>R5 / PA6</span>
+              <span><i class="legend-dot sensor-c"></i>R6 / PA7</span>
+              <span><i class="legend-dot sensor-d"></i>R7 / PB0</span>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="history-chart" role="img" aria-label="Rolling one-minute graph of the four raw light sensor readings">
+                A rolling graph of the four raw light sensor readings.
+              </canvas>
+            </div>
+            <p class="chart-description" id="chart-description" aria-live="polite">A trend will appear when sensor data arrives.</p>
+          </div>
+        </section>
+
+        <section class="section-block system-section" aria-labelledby="system-heading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">DEVICE HEALTH</p>
+              <h2 id="system-heading">System details</h2>
+            </div>
+          </div>
+          <div class="health-grid">
+            <article class="health-card">
+              <p class="health-label">ESP32 UPTIME</p>
+              <p class="health-value" id="uptime">--</p>
+              <p class="health-caption">Time since device boot</p>
+            </article>
+            <article class="health-card">
+              <p class="health-label">SAMPLES RECEIVED</p>
+              <p class="health-value" id="samples">--</p>
+              <p class="health-caption">Lifetime count since boot</p>
+            </article>
+            <article class="health-card">
+              <p class="health-label">DATA LINK</p>
+              <p class="health-value link-value" id="link-state">Waiting</p>
+              <p class="health-caption">ESP32 → dashboard</p>
+            </article>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span><span class="footer-sun" aria-hidden="true">☼</span> SOLAR TRACKER</span>
+        <span>Readings refresh automatically every second</span>
+      </footer>
+    </div>
   </body>
 </html>

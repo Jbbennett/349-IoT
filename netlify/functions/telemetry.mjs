@@ -28,7 +28,8 @@ function isValidTelemetry(body) {
     body.elevation_position <= 1000 &&
     Number.isInteger(body.azimuth_position) &&
     body.azimuth_position >= 0 &&
-    body.azimuth_position <= 1000;
+    body.azimuth_position <= 1000 &&
+    (body.test_mode === undefined || typeof body.test_mode === "boolean");
 }
 
 export default async (request) => {
@@ -92,6 +93,8 @@ export default async (request) => {
       azimuth_deg: 90,
       sample_count: 0,
       online: false,
+      age_ms: null,
+      test_mode: false,
       uptime_ms: 0,
     });
   }
@@ -101,13 +104,16 @@ export default async (request) => {
     Math.round((telemetry.elevation_position * 1800) / 1000);
   const azimuth_tenths =
     Math.round((telemetry.azimuth_position * 1800) / 1000);
+  const age_ms = Number.isFinite(telemetry.received_at_ms)
+    ? Math.max(0, Date.now() - telemetry.received_at_ms)
+    : null;
 
   return json({
     ...telemetry,
     elevation_deg: elevation_tenths / 10,
     azimuth_deg: azimuth_tenths / 10,
-    online:
-      Number.isFinite(telemetry.received_at_ms) &&
-      Date.now() - telemetry.received_at_ms <= MAX_AGE_MS,
+    age_ms,
+    online: age_ms !== null && age_ms <= MAX_AGE_MS,
+    test_mode: telemetry.test_mode === true,
   });
 };

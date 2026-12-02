@@ -1,5 +1,13 @@
 menu "Solar Tracker IoT"
 
+    config SOLAR_TEST_MODE
+        bool "Generate synthetic telemetry (no STM32 required)"
+        default n
+        help
+            Generate changing test readings on the ESP32 and publish them
+            through the normal telemetry pipeline. STM32 UART input is
+            disabled while this option is enabled. Turn it off for normal use.
+
     config SOLAR_WIFI_SSID
         string "Wi-Fi SSID"
         default ""

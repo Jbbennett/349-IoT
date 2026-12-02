@@ -15,12 +15,16 @@ target. The Netlify dashboard is available at your deployed site's URL.
 
 ## What the dashboard shows
 
-- The four raw ADC readings, in PA4, PA6, PA7, PB0 order (0-4095).
+- The four raw ADC readings, in R4/PA4, R5/PA6, R6/PA7, R7/PB0 order
+  (0-4095), with each value shown as a percentage of the ADC range, plus the
+  mean and max-to-min channel spread. These are raw sensor counts, not
+  calibrated lux values.
 - Elevation and azimuth **commanded-angle estimates**. The STM32 reports each
   servo command as 0-1000, which the page scales to 0-180 degrees. SG90 servos
   do not report their actual shaft angle; actual feedback requires additional
   position sensors and calibration.
-- Sample count, ESP32 uptime, and whether fresh STM32 data is arriving.
+- A rolling one-minute graph of the sensor readings, sample count, ESP32
+  uptime, and telemetry freshness.
 
 ## Wiring
 
@@ -38,10 +42,10 @@ PA1/CH2). Power the servos from a suitable separate 5 V supply; connect its
 ground to both controller grounds. Do not power the servos from an MCU GPIO or
 the ESP32 3.3 V pin.
 
-Connect the photoresistor divider outputs to PA4, PA6, PA7, and PB0 in that
-order (top left, top right, bottom left, bottom right). These pins use ADC1
-channels 4, 6, 7, and 8. Keep each analog input biased by its divider; an
-unplugged input will float.
+Connect the photoresistor divider outputs as follows: R4 to PA4, R5 to PA6,
+R6 to PA7, and R7 to PB0. These pins use ADC1 channels 4, 6, 7, and 8.
+Telemetry reports the four readings in that same order. Keep each analog input
+biased by its divider; an unplugged input will float.
 
 The assembly uses the STM32's default 16 MHz HSI clock, TIM2 prescaler 15 and
 ARR 19999 to produce 50 Hz PWM, with 1.0-2.0 ms pulses as a conservative
@@ -70,8 +74,8 @@ The assembly sends one telemetry line after each tracking update:
 <PA4>,<PA6>,<PA7>,<PB0>,<elevation_position>,<azimuth_position>\n
 ```
 
-The first four fields are ADC counts (PA4, PA6, PA7, PB0; 0-4095); the last two
-are servo command counts (0-1000). Example:
+The first four fields are ADC counts (R4/PA4, R5/PA6, R6/PA7, R7/PB0;
+0-4095); the last two are servo command counts (0-1000). Example:
 
 ```text
 1234,1200,1150,1180,500,620
@@ -111,6 +115,18 @@ If MQTT is configured, telemetry is also published to the configured topic as
 JSON, including sensor readings, estimated servo angles, sample count, uptime,
 and data freshness. This MQTT client does not configure TLS; use a trusted
 local broker or add TLS before connecting to an untrusted network.
+
+### Testing without the STM32
+
+In `idf.py menuconfig`, enable **Solar Tracker IoT → Generate synthetic
+telemetry (no STM32 required)**, then build and flash the ESP32 as usual. The
+ESP32 generates changing sample values once per second and sends them through
+the normal Netlify/MQTT publishing path. The STM32 UART receiver is disabled,
+and the dashboard header labels the readings **SIMULATED TEST DATA**. Wi-Fi,
+the Netlify endpoint, and the matching Netlify secret are still required.
+
+Disable the test option and rebuild/reflash before returning to normal
+STM32-driven operation.
 
 ## System startup
 
