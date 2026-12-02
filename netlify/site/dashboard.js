@@ -1,6 +1,7 @@
 const ADC_MAX = 4095;
-const HISTORY_LIMIT = 60;
+const HISTORY_LIMIT = 120;
 const HISTORY_WINDOW_MS = 60_000;
+const REFRESH_INTERVAL_MS = 500;
 const SENSOR_COLORS = ['#d3fb75', '#73e5bd', '#7caeff', '#ff9a79'];
 const SENSOR_NAMES = ['R4 / PA4', 'R5 / PA6', 'R6 / PA7', 'R7 / PB0'];
 const el = (id) => document.getElementById(id);
@@ -250,4 +251,4 @@ async function refresh() {
 el('refresh').addEventListener('click', refresh);
 window.addEventListener('resize', drawHistory);
 refresh();
-window.setInterval(refresh, 1000);
+window.setInterval(refresh, REFRESH_INTERVAL_MS);

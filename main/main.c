@@ -19,6 +19,7 @@
 #include "nvs_flash.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
+#include "freertos/queue.h"
 #include "freertos/task.h"
 
 #define STM32_UART_PORT       UART_NUM_2
@@ -32,6 +33,7 @@
 #define WIFI_FAILED_BIT       BIT1
 #define SERVO_POSITION_MAX    1000
 #define TELEMETRY_STALE_MS    3000
+#define TELEMETRY_INTERVAL_MS 500
 
 #if defined(CONFIG_SOLAR_TEST_MODE) && CONFIG_SOLAR_TEST_MODE
 #define SOLAR_TEST_MODE_ENABLED 1
@@ -43,6 +45,7 @@ static const char *TAG = "solar_tracker";
 static EventGroupHandle_t wifi_event_group;
 static int wifi_retry_count;
 static esp_mqtt_client_handle_t mqtt_client;
+static QueueHandle_t netlify_telemetry_queue;
 
 typedef struct {
     uint32_t ldr[4];
@@ -288,49 +291,120 @@ static void publish_sensor_values(void)
     }
 
     if (CONFIG_SOLAR_NETLIFY_URL[0] != '\0') {
-        static int64_t last_netlify_publish_ms;
+        if (netlify_telemetry_queue == NULL ||
+            xQueueOverwrite(netlify_telemetry_queue, &snapshot) != pdPASS) {
+            ESP_LOGE(TAG, "Could not queue Netlify telemetry");
+        }
+    }
+}
+
+static esp_http_client_handle_t create_netlify_http_client(void)
+{
+    const esp_http_client_config_t http_config = {
+        .url = CONFIG_SOLAR_NETLIFY_URL,
+        .method = HTTP_METHOD_POST,
+        .timeout_ms = 5000,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .keep_alive_enable = true,
+    };
+    esp_http_client_handle_t http_client =
+        esp_http_client_init(&http_config);
+    if (http_client == NULL) {
+        ESP_LOGE(TAG, "Could not initialize Netlify HTTP client");
+        return NULL;
+    }
+
+    esp_err_t result = esp_http_client_set_header(
+        http_client, "Content-Type", "application/json");
+    if (result == ESP_OK) {
+        char authorization[256];
+        const int length = snprintf(
+            authorization, sizeof(authorization),
+            "Bearer %s", CONFIG_SOLAR_NETLIFY_SECRET);
+        if (length < 0 || (size_t)length >= sizeof(authorization)) {
+            ESP_LOGE(TAG, "Netlify authorization header is too long");
+            esp_http_client_cleanup(http_client);
+            return NULL;
+        }
+        result = esp_http_client_set_header(
+            http_client, "Authorization", authorization);
+    }
+    if (result != ESP_OK) {
+        ESP_LOGE(TAG, "Could not configure Netlify HTTP headers: %s",
+                 esp_err_to_name(result));
+        esp_http_client_cleanup(http_client);
+        return NULL;
+    }
+
+    return http_client;
+}
+
+static void netlify_publish_task(void *arg)
+{
+    (void)arg;
+    telemetry_t snapshot;
+    int64_t last_publish_ms = 0;
+    esp_http_client_handle_t http_client = NULL;
+
+    for (;;) {
+        if (xQueueReceive(
+                netlify_telemetry_queue, &snapshot, portMAX_DELAY) != pdPASS) {
+            continue;
+        }
+
         const int64_t now_ms = esp_timer_get_time() / 1000;
-        if (now_ms - last_netlify_publish_ms >= 1000) {
-            last_netlify_publish_ms = now_ms;
+        const int64_t elapsed_ms = now_ms - last_publish_ms;
+        if (last_publish_ms > 0 && elapsed_ms < TELEMETRY_INTERVAL_MS) {
+            const uint32_t delay_ms =
+                (uint32_t)(TELEMETRY_INTERVAL_MS - elapsed_ms);
+            vTaskDelay(pdMS_TO_TICKS(delay_ms + portTICK_PERIOD_MS - 1));
+        }
 
-            esp_http_client_config_t http_config = {
-                .url = CONFIG_SOLAR_NETLIFY_URL,
-                .method = HTTP_METHOD_POST,
-                .timeout_ms = 5000,
-                .crt_bundle_attach = esp_crt_bundle_attach,
-            };
-            esp_http_client_handle_t http_client =
-                esp_http_client_init(&http_config);
-            if (http_client != NULL) {
-                esp_http_client_set_header(
-                    http_client, "Content-Type", "application/json");
-                if (CONFIG_SOLAR_NETLIFY_SECRET[0] != '\0') {
-                    char authorization[256];
-                    snprintf(authorization, sizeof(authorization),
-                             "Bearer %s", CONFIG_SOLAR_NETLIFY_SECRET);
-                    esp_http_client_set_header(
-                        http_client, "Authorization", authorization);
-                }
-                esp_http_client_set_post_field(
-                    http_client, payload, payload_len);
+        telemetry_t newest_snapshot;
+        if (xQueueReceive(
+                netlify_telemetry_queue, &newest_snapshot, 0) == pdPASS) {
+            snapshot = newest_snapshot;
+        }
 
-                esp_err_t result = esp_http_client_perform(http_client);
-                if (result != ESP_OK) {
-                    ESP_LOGW(TAG, "Netlify telemetry POST failed: %s",
-                             esp_err_to_name(result));
-                } else {
-                    const int status =
-                        esp_http_client_get_status_code(http_client);
-                    if (status < 200 || status >= 300) {
-                        ESP_LOGW(TAG,
-                                 "Netlify telemetry POST returned HTTP %d",
-                                 status);
-                    }
-                }
-                esp_http_client_cleanup(http_client);
-            } else {
-                ESP_LOGE(TAG, "Could not initialize Netlify HTTP client");
+        char payload[384];
+        const int payload_len =
+            format_status_json(&snapshot, payload, sizeof(payload));
+        if (payload_len < 0 || (size_t)payload_len >= sizeof(payload)) {
+            ESP_LOGE(TAG, "Could not format Netlify telemetry payload");
+            continue;
+        }
+
+        if (http_client == NULL) {
+            http_client = create_netlify_http_client();
+            if (http_client == NULL) {
+                vTaskDelay(pdMS_TO_TICKS(TELEMETRY_INTERVAL_MS));
+                continue;
             }
+        }
+
+        esp_err_t result = esp_http_client_set_post_field(
+            http_client, payload, payload_len);
+        if (result != ESP_OK) {
+            ESP_LOGE(TAG, "Could not set Netlify telemetry payload: %s",
+                     esp_err_to_name(result));
+            esp_http_client_cleanup(http_client);
+            http_client = NULL;
+            continue;
+        }
+
+        last_publish_ms = esp_timer_get_time() / 1000;
+        result = esp_http_client_perform(http_client);
+        if (result != ESP_OK) {
+            ESP_LOGW(TAG, "Netlify telemetry POST failed: %s",
+                     esp_err_to_name(result));
+            esp_http_client_cleanup(http_client);
+            http_client = NULL;
+            continue;
+        }
+
+        const int status = esp_http_client_get_status_code(http_client);
+        if (status < 200 || status >= 300) {
+            ESP_LOGW(TAG, "Netlify telemetry POST returned HTTP %d", status);
         }
     }
 }
@@ -365,7 +439,7 @@ static void test_telemetry_task(void *arg)
         update_telemetry(values);
         publish_sensor_values();
         ++sample;
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        vTaskDelay(pdMS_TO_TICKS(TELEMETRY_INTERVAL_MS));
     }
 }
 
@@ -458,6 +532,19 @@ void app_main(void)
 
     connect_wifi();
     start_mqtt();
+
+    netlify_telemetry_queue = xQueueCreate(1, sizeof(telemetry_t));
+    if (netlify_telemetry_queue == NULL) {
+        ESP_LOGE(TAG, "Could not create Netlify telemetry queue");
+        abort();
+    }
+
+    BaseType_t netlify_task_result = xTaskCreate(
+        netlify_publish_task, "netlify_publish", 6144, NULL, 5, NULL);
+    if (netlify_task_result != pdPASS) {
+        ESP_LOGE(TAG, "Could not create Netlify publishing task");
+        abort();
+    }
 
     BaseType_t task_result;
     if (SOLAR_TEST_MODE_ENABLED) {

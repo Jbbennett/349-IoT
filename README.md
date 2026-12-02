@@ -108,8 +108,7 @@ idf.py -p PORT flash monitor
 
 Replace `PORT` with the ESP32 serial port. Once connected to Wi-Fi, the ESP32
 forwards each telemetry sample to Netlify. Open your deployed Netlify site to
-view the dashboard; it refreshes from the Netlify telemetry API once per
-second.
+view the dashboard; it polls the Netlify telemetry API twice per second.
 
 If MQTT is configured, telemetry is also published to the configured topic as
 JSON, including sensor readings, estimated servo angles, sample count, uptime,
@@ -120,10 +119,11 @@ local broker or add TLS before connecting to an untrusted network.
 
 In `idf.py menuconfig`, enable **Solar Tracker IoT → Generate synthetic
 telemetry (no STM32 required)**, then build and flash the ESP32 as usual. The
-ESP32 generates changing sample values once per second and sends them through
-the normal Netlify/MQTT publishing path. The STM32 UART receiver is disabled,
-and the dashboard header labels the readings **SIMULATED TEST DATA**. Wi-Fi,
-the Netlify endpoint, and the matching Netlify secret are still required.
+ESP32 generates changing sample values twice per second and sends them
+through the normal Netlify/MQTT publishing path. The STM32 UART receiver is
+disabled, and the dashboard header labels the readings **SIMULATED TEST DATA**.
+Wi-Fi, the Netlify endpoint, and the matching Netlify secret are still
+required.
 
 Disable the test option and rebuild/reflash before returning to normal
 STM32-driven operation.
@@ -165,7 +165,10 @@ Deploy the dashboard:
 npx netlify deploy --prod
 ```
 
-The dashboard requests `/api/status` once per second. The
-ESP32 sends a signed HTTPS `POST` once per second. The ESP32 payload is JSON,
-and its `Authorization: Bearer <secret>` header prevents unauthorized telemetry
+The dashboard requests `/api/status` twice per second. The ESP32 can
+publish up to two signed HTTPS `POST` requests per second; a one-item queue
+keeps UART reception responsive and replaces queued readings with the latest
+sample if network requests fall behind. New dashboard values still depend on
+how often the STM32 supplies UART samples. The ESP32 payload is JSON, and its
+`Authorization: Bearer <secret>` header prevents unauthorized telemetry
 updates. The website itself remains publicly readable.
