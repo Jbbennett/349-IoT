@@ -1,0 +1,13 @@
+[build]
+  publish = "netlify/site"
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/status"
+  to = "/.netlify/functions/telemetry"
+  status = 200
+
+[[headers]]
+  for = "/api/status"
+  [headers.values]
+    Cache-Control = "no-store"

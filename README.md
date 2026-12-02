@@ -1,0 +1,146 @@
+# Solar tracker: STM32 + ESP32
+
+The STM32F401RE runs the local light-sensor and servo tracking loop in
+`ReactiveOriantationAdjuster.s`. The ESP32-WROOM-32 runs the ESP-IDF C
+application in `main/`: it receives telemetry over UART, joins the local
+Wi-Fi network, and serves a dashboard at `http://<ESP32-IP>/`. MQTT publishing
+is optional.
+
+These are two different microcontrollers and require two build/flash steps:
+Keil µVision builds and flashes the STM32; ESP-IDF builds and flashes the
+ESP32. They can live in one folder/repository, but cannot be built as one Keil
+target. The dashboard is available to devices on the same Wi-Fi network.
+
+## What the dashboard shows
+
+- The four raw ADC readings, in PA2, PA3, PA4, PA5 order (0-4095).
+- Elevation and azimuth **commanded-angle estimates**. The STM32 reports each
+  servo command as 0-1000, which the page scales to 0-180 degrees. SG90 servos
+  do not report their actual shaft angle; actual feedback requires additional
+  position sensors and calibration.
+- Sample count, ESP32 uptime, and whether fresh STM32 data is arriving.
+
+## Wiring
+
+| STM32F401RE | ESP32-WROOM-32 | Purpose |
+| --- | --- | --- |
+| USART1 TX, PB6 (AF7) | GPIO16 / UART2 RX | STM32 telemetry |
+| GND | GND | Common signal ground |
+
+UART is **115200 baud, 8 data bits, no parity, 1 stop bit**, 3.3 V logic.
+ESP32 UART TX (GPIO17) is unused for this telemetry-only setup. Verify PB6 is
+available on your board and not used by another peripheral.
+
+Connect both SG90 signal wires to the STM32 TIM2 outputs (PA0/CH1 and
+PA1/CH2). Power the servos from a suitable separate 5 V supply; connect its
+ground to both controller grounds. Do not power the servos from an MCU GPIO or
+the ESP32 3.3 V pin.
+
+The assembly uses the STM32's default 16 MHz HSI clock, TIM2 prescaler 15 and
+ARR 19999 to produce 50 Hz PWM, with 1.0-2.0 ms pulses as a conservative
+starting range for SG90 servos. Servo travel and pulse endpoints vary between
+SG90 clones. Test with the mechanism unloaded, and adjust/calibrate endpoints
+if needed to avoid driving the linkage into its stops.
+
+## STM32 firmware: Keil µVision
+
+The assembly source uses Keil/ARMASM syntax. This workspace does not currently
+contain a Keil `.uvprojx` project file. In µVision, create a project for
+**STM32F401RETx / Cortex-M4**, select the STM32F4 device pack and its startup
+files, then add `ReactiveOriantationAdjuster.s` to the project. Select an
+ARMASM-compatible toolchain (typically ARM Compiler 5 for this source) and
+build. The startup file must initialize the stack and call `SystemInit` before
+`__main`; leave the system clock at the default 16 MHz HSI because the UART
+baud and timer prescaler in this assembly assume it.
+
+In µVision, connect the Nucleo/ST-LINK, choose the ST-LINK debug adapter, then
+use **Download** to program the STM32. Verify the build targets the
+STM32F401RE and that PB6/PA0/PA1/PA2-PA5 match your wiring.
+
+The assembly sends one telemetry line after each tracking update:
+
+```text
+<PA2>,<PA3>,<PA4>,<PA5>,<elevation_position>,<azimuth_position>\n
+```
+
+The first four fields are ADC counts (0-4095); the last two are servo command
+counts (0-1000). Example:
+
+```text
+1234,1200,1150,1180,500,620
+```
+
+## ESP32 firmware: ESP-IDF
+
+For the ESP-IDF 5.4.2 installation on this Mac, activate the environment in
+each new terminal:
+
+```sh
+source "$HOME/.espressif/tools/activate_idf_v5.4.2.sh"
+```
+
+From this project directory, configure and build:
+
+```sh
+idf.py set-target esp32
+idf.py menuconfig
+```
+
+In **Solar Tracker IoT**, set the Wi-Fi SSID and password. MQTT settings are
+optional; leave the broker URI empty to use only the local webpage. Then:
+
+```sh
+idf.py build
+idf.py -p PORT flash monitor
+```
+
+Replace `PORT` with the ESP32 serial port. After it joins Wi-Fi, the serial log
+prints the dashboard URL. Open that URL from a phone/computer on the same
+network. The browser refreshes the dashboard once per second.
+
+If MQTT is configured, telemetry is also published to the configured topic as
+JSON, including sensor readings, estimated servo angles, sample count, uptime,
+and data freshness. This MQTT client does not configure TLS; use a trusted
+local broker or add TLS before connecting to an untrusted network.
+
+## System startup
+
+1. Flash the STM32 using Keil.
+2. Flash the ESP32 using ESP-IDF.
+3. Power both boards and the separate servo supply; connect grounds together.
+4. Open the ESP32 serial monitor, note its dashboard URL, then open that URL on
+   the same Wi-Fi network.
+
+## Netlify public dashboard
+
+The ESP32 can publish telemetry to a publicly hosted Netlify dashboard.
+Netlify Functions store the latest reading using Netlify Blobs.
+
+1. Create or link a Netlify site for this repository.
+2. In Netlify environment variables, set `SOLAR_NETLIFY_SECRET` to a strong
+   secret.
+3. In ESP-IDF `menuconfig`, set the same secret under
+   **Solar Tracker IoT → Netlify telemetry secret**.
+4. Set **Solar Tracker IoT → Netlify telemetry endpoint** to:
+
+   ```text
+   https://YOUR-SITE.netlify.app/.netlify/functions/telemetry
+   ```
+
+Install dependencies and preview locally:
+
+```sh
+npm install
+npx netlify dev
+```
+
+Deploy the dashboard:
+
+```sh
+npx netlify deploy --prod
+```
+
+The dashboard requests `/.netlify/functions/telemetry` once per second. The
+ESP32 sends a signed HTTPS `POST` once per second. The ESP32 payload is JSON,
+and its `Authorization: Bearer <secret>` header prevents unauthorized telemetry
+updates. The website itself remains publicly readable.

@@ -1,0 +1,44 @@
+menu "Solar Tracker IoT"
+
+    config SOLAR_WIFI_SSID
+        string "Wi-Fi SSID"
+        default ""
+
+    config SOLAR_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+
+    config SOLAR_MQTT_URI
+        string "MQTT broker URI (optional)"
+        default ""
+        help
+            Optional. Leave blank to use only the local web dashboard.
+            For example: mqtt://192.168.1.10:1883
+
+    config SOLAR_MQTT_USERNAME
+        string "MQTT username (optional)"
+        default ""
+
+    config SOLAR_MQTT_PASSWORD
+        string "MQTT password (optional)"
+        default ""
+
+    config SOLAR_MQTT_TOPIC
+        string "MQTT topic"
+        default "solar-tracker/telemetry"
+
+    config SOLAR_NETLIFY_URL
+        string "Netlify telemetry endpoint"
+        default ""
+        help
+            HTTPS endpoint for a Netlify telemetry function.
+            For example: https://your-site.netlify.app/.netlify/functions/telemetry
+
+    config SOLAR_NETLIFY_SECRET
+        string "Netlify telemetry secret"
+        default ""
+        help
+            Bearer secret accepted by the Netlify telemetry function.
+            Keep this value private and set the same value in Netlify.
+
+endmenu
