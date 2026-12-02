@@ -1,0 +1,53 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: #101820;
+  color: #eef4f7;
+}
+
+main {
+  max-width: 900px;
+  margin: auto;
+  padding: 24px;
+}
+
+h1 {
+  color: #ffd166;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.card {
+  padding: 18px;
+  border-radius: 12px;
+  background: #1d2b36;
+}
+
+.value {
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.muted {
+  color: #aec0ca;
+}
+
+#status {
+  font-weight: 700;
+}
+
+.online {
+  color: #70e1a1;
+}
+
+.offline {
+  color: #ff8585;
+}

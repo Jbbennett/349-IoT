@@ -11,7 +11,6 @@
 #include "esp_crt_bundle.h"
 #include "esp_event.h"
 #include "esp_http_client.h"
-#include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
@@ -51,45 +50,6 @@ typedef struct {
 static telemetry_t latest_telemetry;
 static portMUX_TYPE telemetry_mux = portMUX_INITIALIZER_UNLOCKED;
 
-static const char dashboard_html[] =
-    "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
-    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-    "<title>Solar Tracker</title><style>"
-    "body{font:16px system-ui,sans-serif;background:#101820;color:#eef4f7;"
-    "margin:0;padding:24px}main{max-width:900px;margin:auto}h1{color:#ffd166}"
-    ".grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));"
-    "gap:12px}.card{background:#1d2b36;border-radius:12px;padding:18px}"
-    ".value{font-size:2rem;font-weight:700}.muted{color:#aec0ca}"
-    "#status{font-weight:700}.online{color:#70e1a1}.offline{color:#ff8585}"
-    "</style></head><body><main><h1>Solar tracker</h1>"
-    "<p id=\"status\" class=\"offline\">Waiting for STM32 telemetry</p>"
-    "<div class=\"grid\">"
-    "<section class=\"card\"><h2>Elevation command</h2><div class=\"value\" id=\"elevation\">--</div>"
-    "<p class=\"muted\">Estimated degrees</p></section>"
-    "<section class=\"card\"><h2>Azimuth command</h2><div class=\"value\" id=\"azimuth\">--</div>"
-    "<p class=\"muted\">Estimated degrees</p></section>"
-    "<section class=\"card\"><h2>PA2 / LDR 1</h2><div class=\"value\" id=\"ldr0\">--</div></section>"
-    "<section class=\"card\"><h2>PA3 / LDR 2</h2><div class=\"value\" id=\"ldr1\">--</div></section>"
-    "<section class=\"card\"><h2>PA4 / LDR 3</h2><div class=\"value\" id=\"ldr2\">--</div></section>"
-    "<section class=\"card\"><h2>PA5 / LDR 4</h2><div class=\"value\" id=\"ldr3\">--</div></section>"
-    "<section class=\"card\"><h2>Samples received</h2><div class=\"value\" id=\"samples\">0</div></section>"
-    "<section class=\"card\"><h2>ESP32 uptime</h2><div class=\"value\" id=\"uptime\">0 s</div></section>"
-    "</div><p class=\"muted\">Angles are estimates from the STM32 servo commands, "
-    "not measured feedback. Refreshes once per second.</p></main><script>"
-    "const el=id=>document.getElementById(id);"
-    "async function refresh(){try{const r=await fetch('/api/status',{cache:'no-store'});"
-    "if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();"
-    "el('status').textContent=d.online?'Tracking data live':'Waiting for STM32 telemetry';"
-    "el('status').className=d.online?'online':'offline';"
-    "el('elevation').textContent=d.elevation_deg.toFixed(1)+'°';"
-    "el('azimuth').textContent=d.azimuth_deg.toFixed(1)+'°';"
-    "d.ldr.forEach((v,i)=>el('ldr'+i).textContent=v);"
-    "el('samples').textContent=d.sample_count.toLocaleString();"
-    "el('uptime').textContent=Math.floor(d.uptime_ms/1000)+' s';"
-    "}catch(e){el('status').textContent='Dashboard update failed';"
-    "el('status').className='offline';}}refresh();setInterval(refresh,1000);"
-    "</script></body></html>";
-
 static void copy_latest_telemetry(telemetry_t *snapshot)
 {
     portENTER_CRITICAL(&telemetry_mux);
@@ -127,58 +87,11 @@ static int format_status_json(const telemetry_t *snapshot, char *buffer,
         snapshot->sample_count, uptime_ms, online ? "true" : "false");
 }
 
-static esp_err_t dashboard_handler(httpd_req_t *request)
-{
-    httpd_resp_set_type(request, "text/html; charset=utf-8");
-    return httpd_resp_send(request, dashboard_html, HTTPD_RESP_USE_STRLEN);
-}
-
-static esp_err_t status_handler(httpd_req_t *request)
-{
-    telemetry_t snapshot;
-    char json[384];
-    copy_latest_telemetry(&snapshot);
-
-    const int json_length = format_status_json(&snapshot, json, sizeof(json));
-    if (json_length < 0 || (size_t)json_length >= sizeof(json)) {
-        ESP_LOGE(TAG, "Could not format dashboard status");
-        return httpd_resp_send_err(
-            request, HTTPD_500_INTERNAL_SERVER_ERROR, "Status formatting failed");
-    }
-
-    httpd_resp_set_type(request, "application/json");
-    httpd_resp_set_hdr(request, "Cache-Control", "no-store");
-    return httpd_resp_send(request, json, json_length);
-}
-
-static void start_web_server(void)
-{
-    httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    httpd_handle_t server = NULL;
-
-    ESP_ERROR_CHECK(httpd_start(&server, &config));
-    const httpd_uri_t dashboard_uri = {
-        .uri = "/",
-        .method = HTTP_GET,
-        .handler = dashboard_handler,
-        .user_ctx = NULL,
-    };
-    const httpd_uri_t status_uri = {
-        .uri = "/api/status",
-        .method = HTTP_GET,
-        .handler = status_handler,
-        .user_ctx = NULL,
-    };
-
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &dashboard_uri));
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &status_uri));
-    ESP_LOGI(TAG, "Local dashboard HTTP server started");
-}
-
 static void wifi_event_handler(void *arg, esp_event_base_t event_base,
                                int32_t event_id, void *event_data)
 {
     (void)arg;
+    (void)event_data;
 
     if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
         ESP_ERROR_CHECK(esp_wifi_connect());
@@ -194,11 +107,9 @@ static void wifi_event_handler(void *arg, esp_event_base_t event_base,
         }
     } else if (event_base == IP_EVENT &&
                event_id == IP_EVENT_STA_GOT_IP) {
-        const ip_event_got_ip_t *got_ip = event_data;
         wifi_retry_count = 0;
         xEventGroupSetBits(wifi_event_group, WIFI_CONNECTED_BIT);
-        ESP_LOGI(TAG, "Wi-Fi connected; dashboard at http://" IPSTR "/",
-                 IP2STR(&got_ip->ip_info.ip));
+        ESP_LOGI(TAG, "Wi-Fi connected; forwarding telemetry to Netlify");
     }
 }
 
@@ -410,6 +321,8 @@ static void publish_sensor_values(void)
                     }
                 }
                 esp_http_client_cleanup(http_client);
+            } else {
+                ESP_LOGE(TAG, "Could not initialize Netlify HTTP client");
             }
         }
     }
@@ -485,6 +398,15 @@ static void start_stm32_uart(void)
 
 void app_main(void)
 {
+    if (CONFIG_SOLAR_NETLIFY_URL[0] == '\0') {
+        ESP_LOGE(TAG, "Set the Netlify telemetry endpoint in menuconfig");
+        abort();
+    }
+    if (CONFIG_SOLAR_NETLIFY_SECRET[0] == '\0') {
+        ESP_LOGE(TAG, "Set the Netlify telemetry secret in menuconfig");
+        abort();
+    }
+
     esp_err_t nvs_result = nvs_flash_init();
     if (nvs_result == ESP_ERR_NVS_NO_FREE_PAGES ||
         nvs_result == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -494,7 +416,6 @@ void app_main(void)
     ESP_ERROR_CHECK(nvs_result);
 
     connect_wifi();
-    start_web_server();
     start_mqtt();
     start_stm32_uart();
 

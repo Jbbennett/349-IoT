@@ -12,7 +12,7 @@ menu "Solar Tracker IoT"
         string "MQTT broker URI (optional)"
         default ""
         help
-            Optional. Leave blank to use only the local web dashboard.
+            Optional MQTT publishing. Leave blank to disable.
             For example: mqtt://192.168.1.10:1883
 
     config SOLAR_MQTT_USERNAME
@@ -31,7 +31,8 @@ menu "Solar Tracker IoT"
         string "Netlify telemetry endpoint"
         default ""
         help
-            HTTPS endpoint for a Netlify telemetry function.
+            HTTPS endpoint for the Netlify telemetry function. Required to
+            forward ESP32 data to your Netlify dashboard.
             For example: https://your-site.netlify.app/.netlify/functions/telemetry
 
     config SOLAR_NETLIFY_SECRET

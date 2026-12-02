@@ -4,19 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Solar Tracker</title>
-    <style>
-      :root { color-scheme: dark; font-family: system-ui, sans-serif; }
-      body { margin: 0; background: #101820; color: #eef4f7; }
-      main { max-width: 900px; margin: auto; padding: 24px; }
-      h1 { color: #ffd166; }
-      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-      .card { background: #1d2b36; border-radius: 12px; padding: 18px; }
-      .value { font-size: 2rem; font-weight: 700; }
-      .muted { color: #aec0ca; }
-      #status { font-weight: 700; }
-      .online { color: #70e1a1; }
-      .offline { color: #ff8585; }
-    </style>
+    <link rel="stylesheet" href="/dashboard.css">
+    <script src="/dashboard.js" defer></script>
   </head>
   <body>
     <main>
@@ -25,38 +14,13 @@
       <div class="grid">
         <section class="card"><h2>Elevation</h2><div class="value" id="elevation">--</div></section>
         <section class="card"><h2>Azimuth</h2><div class="value" id="azimuth">--</div></section>
-        <section class="card"><h2>PA2 / LDR 1</h2><div class="value" id="ldr0">--</div></section>
-        <section class="card"><h2>PA3 / LDR 2</h2><div class="value" id="ldr1">--</div></section>
-        <section class="card"><h2>PA4 / LDR 3</h2><div class="value" id="ldr2">--</div></section>
-        <section class="card"><h2>PA5 / LDR 4</h2><div class="value" id="ldr3">--</div></section>
+        <section class="card"><h2>PA4 / LDR 1</h2><div class="value" id="ldr0">--</div></section>
+        <section class="card"><h2>PA6 / LDR 2</h2><div class="value" id="ldr1">--</div></section>
+        <section class="card"><h2>PA7 / LDR 3</h2><div class="value" id="ldr2">--</div></section>
+        <section class="card"><h2>PB0 / LDR 4</h2><div class="value" id="ldr3">--</div></section>
         <section class="card"><h2>Samples received</h2><div class="value" id="samples">0</div></section>
       </div>
       <p class="muted">Angles are estimates from the STM32 servo commands.</p>
     </main>
-    <script>
-      const el = (id) => document.getElementById(id);
-
-      async function refresh() {
-        try {
-          const response = await fetch("/api/status", { cache: "no-store" });
-          if (!response.ok) throw new Error("HTTP " + response.status);
-          const data = await response.json();
-          el("status").textContent = data.online
-            ? "Tracking data live"
-            : "Waiting for ESP32 telemetry";
-          el("status").className = data.online ? "online" : "offline";
-          el("elevation").textContent = data.elevation_deg.toFixed(1) + "\u00b0";
-          el("azimuth").textContent = data.azimuth_deg.toFixed(1) + "\u00b0";
-          data.ldr.forEach((value, index) => el("ldr" + index).textContent = value);
-          el("samples").textContent = data.sample_count.toLocaleString();
-        } catch {
-          el("status").textContent = "Dashboard update failed";
-          el("status").className = "offline";
-        }
-      }
-
-      refresh();
-      setInterval(refresh, 1000);
-    </script>
   </body>
 </html>

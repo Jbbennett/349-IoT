@@ -3,17 +3,19 @@
 The STM32F401RE runs the local light-sensor and servo tracking loop in
 `ReactiveOriantationAdjuster.s`. The ESP32-WROOM-32 runs the ESP-IDF C
 application in `main/`: it receives telemetry over UART, joins the local
-Wi-Fi network, and serves a dashboard at `http://<ESP32-IP>/`. MQTT publishing
-is optional.
+Wi-Fi network, and forwards telemetry to Netlify over HTTPS. Netlify hosts the
+dashboard; the ESP32 does not serve a webpage. MQTT publishing is optional.
+The dashboard's HTML, CSS, and JavaScript are separate files in
+`netlify/site/`.
 
 These are two different microcontrollers and require two build/flash steps:
 Keil µVision builds and flashes the STM32; ESP-IDF builds and flashes the
 ESP32. They can live in one folder/repository, but cannot be built as one Keil
-target. The dashboard is available to devices on the same Wi-Fi network.
+target. The Netlify dashboard is available at your deployed site's URL.
 
 ## What the dashboard shows
 
-- The four raw ADC readings, in PA2, PA3, PA4, PA5 order (0-4095).
+- The four raw ADC readings, in PA4, PA6, PA7, PB0 order (0-4095).
 - Elevation and azimuth **commanded-angle estimates**. The STM32 reports each
   servo command as 0-1000, which the page scales to 0-180 degrees. SG90 servos
   do not report their actual shaft angle; actual feedback requires additional
@@ -36,6 +38,11 @@ PA1/CH2). Power the servos from a suitable separate 5 V supply; connect its
 ground to both controller grounds. Do not power the servos from an MCU GPIO or
 the ESP32 3.3 V pin.
 
+Connect the photoresistor divider outputs to PA4, PA6, PA7, and PB0 in that
+order (top left, top right, bottom left, bottom right). These pins use ADC1
+channels 4, 6, 7, and 8. Keep each analog input biased by its divider; an
+unplugged input will float.
+
 The assembly uses the STM32's default 16 MHz HSI clock, TIM2 prescaler 15 and
 ARR 19999 to produce 50 Hz PWM, with 1.0-2.0 ms pulses as a conservative
 starting range for SG90 servos. Servo travel and pulse endpoints vary between
@@ -55,16 +62,16 @@ baud and timer prescaler in this assembly assume it.
 
 In µVision, connect the Nucleo/ST-LINK, choose the ST-LINK debug adapter, then
 use **Download** to program the STM32. Verify the build targets the
-STM32F401RE and that PB6/PA0/PA1/PA2-PA5 match your wiring.
+STM32F401RE and that PA0/PA1/PA4/PA6/PA7/PB0 and PB6 match your wiring.
 
 The assembly sends one telemetry line after each tracking update:
 
 ```text
-<PA2>,<PA3>,<PA4>,<PA5>,<elevation_position>,<azimuth_position>\n
+<PA4>,<PA6>,<PA7>,<PB0>,<elevation_position>,<azimuth_position>\n
 ```
 
-The first four fields are ADC counts (0-4095); the last two are servo command
-counts (0-1000). Example:
+The first four fields are ADC counts (PA4, PA6, PA7, PB0; 0-4095); the last two
+are servo command counts (0-1000). Example:
 
 ```text
 1234,1200,1150,1180,500,620
@@ -86,17 +93,19 @@ idf.py set-target esp32
 idf.py menuconfig
 ```
 
-In **Solar Tracker IoT**, set the Wi-Fi SSID and password. MQTT settings are
-optional; leave the broker URI empty to use only the local webpage. Then:
+In **Solar Tracker IoT**, set the Wi-Fi SSID and password, the Netlify
+telemetry endpoint, and the same telemetry secret configured on Netlify. MQTT
+settings are optional. Then:
 
 ```sh
 idf.py build
 idf.py -p PORT flash monitor
 ```
 
-Replace `PORT` with the ESP32 serial port. After it joins Wi-Fi, the serial log
-prints the dashboard URL. Open that URL from a phone/computer on the same
-network. The browser refreshes the dashboard once per second.
+Replace `PORT` with the ESP32 serial port. Once connected to Wi-Fi, the ESP32
+forwards each telemetry sample to Netlify. Open your deployed Netlify site to
+view the dashboard; it refreshes from the Netlify telemetry API once per
+second.
 
 If MQTT is configured, telemetry is also published to the configured topic as
 JSON, including sensor readings, estimated servo angles, sample count, uptime,
@@ -108,13 +117,13 @@ local broker or add TLS before connecting to an untrusted network.
 1. Flash the STM32 using Keil.
 2. Flash the ESP32 using ESP-IDF.
 3. Power both boards and the separate servo supply; connect grounds together.
-4. Open the ESP32 serial monitor, note its dashboard URL, then open that URL on
-   the same Wi-Fi network.
+4. Open the deployed Netlify site to view telemetry forwarded by the ESP32.
 
-## Netlify public dashboard
+## Netlify dashboard
 
-The ESP32 can publish telemetry to a publicly hosted Netlify dashboard.
-Netlify Functions store the latest reading using Netlify Blobs.
+The ESP32 publishes telemetry to the Netlify site. Netlify Functions store
+the latest reading using Netlify Blobs, and the webpage reads it through the
+site's API endpoint.
 
 1. Create or link a Netlify site for this repository.
 2. In Netlify environment variables, set `SOLAR_NETLIFY_SECRET` to a strong
@@ -140,7 +149,7 @@ Deploy the dashboard:
 npx netlify deploy --prod
 ```
 
-The dashboard requests `/.netlify/functions/telemetry` once per second. The
+The dashboard requests `/api/status` once per second. The
 ESP32 sends a signed HTTPS `POST` once per second. The ESP32 payload is JSON,
 and its `Authorization: Bearer <secret>` header prevents unauthorized telemetry
 updates. The website itself remains publicly readable.
