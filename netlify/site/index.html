@@ -92,29 +92,50 @@
           </div>
           <div class="sensor-grid">
             <article class="sensor-card">
-              <div class="sensor-card-head"><span class="sensor-dot sensor-a" aria-hidden="true"></span><span class="sensor-name">R4 <span>/ PA4</span></span></div>
+              <div class="sensor-card-head"><span class="sensor-dot sensor-a" aria-hidden="true"></span><span class="sensor-name">PA4</span><span class="sensor-position">TOP LEFT</span></div>
               <p class="sensor-value" id="ldr0">--</p>
               <div class="sensor-track"><span id="ldr0-bar"></span></div>
               <p class="sensor-scale"><span>ADC level</span><span id="ldr0-percent">--</span></p>
             </article>
             <article class="sensor-card">
-              <div class="sensor-card-head"><span class="sensor-dot sensor-b" aria-hidden="true"></span><span class="sensor-name">R5 <span>/ PA6</span></span></div>
+              <div class="sensor-card-head"><span class="sensor-dot sensor-b" aria-hidden="true"></span><span class="sensor-name">PA6</span><span class="sensor-position">TOP RIGHT</span></div>
               <p class="sensor-value" id="ldr1">--</p>
               <div class="sensor-track"><span id="ldr1-bar"></span></div>
               <p class="sensor-scale"><span>ADC level</span><span id="ldr1-percent">--</span></p>
             </article>
             <article class="sensor-card">
-              <div class="sensor-card-head"><span class="sensor-dot sensor-c" aria-hidden="true"></span><span class="sensor-name">R6 <span>/ PA7</span></span></div>
+              <div class="sensor-card-head"><span class="sensor-dot sensor-c" aria-hidden="true"></span><span class="sensor-name">PA7</span><span class="sensor-position">BOTTOM LEFT</span></div>
               <p class="sensor-value" id="ldr2">--</p>
               <div class="sensor-track"><span id="ldr2-bar"></span></div>
               <p class="sensor-scale"><span>ADC level</span><span id="ldr2-percent">--</span></p>
             </article>
             <article class="sensor-card">
-              <div class="sensor-card-head"><span class="sensor-dot sensor-d" aria-hidden="true"></span><span class="sensor-name">R7 <span>/ PB0</span></span></div>
+              <div class="sensor-card-head"><span class="sensor-dot sensor-d" aria-hidden="true"></span><span class="sensor-name">PB0</span><span class="sensor-position">BOTTOM RIGHT</span></div>
               <p class="sensor-value" id="ldr3">--</p>
               <div class="sensor-track"><span id="ldr3-bar"></span></div>
               <p class="sensor-scale"><span>ADC level</span><span id="ldr3-percent">--</span></p>
             </article>
+          </div>
+          <div class="light-balance-card">
+            <div class="light-balance-copy">
+              <p class="eyebrow">LIVE APPLICATION</p>
+              <h3 class="light-balance-title">Sensor response balance</h3>
+              <p class="light-balance-summary" id="balance-summary">Waiting for live sensor readings.</p>
+              <div class="light-balance-metrics">
+                <div class="light-balance-metric"><span>Horizontal bias</span><strong id="horizontal-balance">--</strong></div>
+                <div class="light-balance-metric"><span>Vertical bias</span><strong id="vertical-balance">--</strong></div>
+              </div>
+              <p class="fine-print light-balance-note">The marker shows the relative ADC response center, not a calibrated light angle.</p>
+            </div>
+            <div class="light-balance-visual">
+              <div class="light-balance-map" id="balance-map" role="img" aria-label="Relative sensor response center; waiting for readings.">
+                <span class="balance-quadrant balance-top-left">TOP LEFT</span>
+                <span class="balance-quadrant balance-top-right">TOP RIGHT</span>
+                <span class="balance-quadrant balance-bottom-left">BOTTOM LEFT</span>
+                <span class="balance-quadrant balance-bottom-right">BOTTOM RIGHT</span>
+                <span class="balance-marker" id="balance-marker"></span>
+              </div>
+            </div>
           </div>
           <div class="summary-grid">
             <article class="summary-card">
@@ -141,13 +162,13 @@
           </div>
           <div class="chart-card">
             <div class="chart-legend" aria-label="Sensor chart legend">
-              <span><i class="legend-dot sensor-a"></i>R4 / PA4</span>
-              <span><i class="legend-dot sensor-b"></i>R5 / PA6</span>
-              <span><i class="legend-dot sensor-c"></i>R6 / PA7</span>
-              <span><i class="legend-dot sensor-d"></i>R7 / PB0</span>
+              <span><i class="legend-dot sensor-a"></i>Top left</span>
+              <span><i class="legend-dot sensor-b"></i>Top right</span>
+              <span><i class="legend-dot sensor-c"></i>Bottom left</span>
+              <span><i class="legend-dot sensor-d"></i>Bottom right</span>
             </div>
             <div class="chart-wrap">
-              <canvas id="history-chart" role="img" aria-label="Rolling one-minute graph of the four raw light sensor readings">
+              <canvas id="history-chart" role="img" aria-label="Rolling one-minute graph of the four raw light sensor readings by position">
                 A rolling graph of the four raw light sensor readings.
               </canvas>
             </div>

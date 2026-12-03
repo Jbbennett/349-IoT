@@ -3,7 +3,7 @@ const HISTORY_LIMIT = 120;
 const HISTORY_WINDOW_MS = 60_000;
 const REFRESH_INTERVAL_MS = 500;
 const SENSOR_COLORS = ['#d3fb75', '#73e5bd', '#7caeff', '#ff9a79'];
-const SENSOR_NAMES = ['R4 / PA4', 'R5 / PA6', 'R6 / PA7', 'R7 / PB0'];
+const SENSOR_POSITIONS = ['Top left', 'Top right', 'Bottom left', 'Bottom right'];
 const el = (id) => document.getElementById(id);
 const history = [];
 let refreshInProgress = false;
@@ -61,10 +61,65 @@ function updateSensors(readings) {
     el(`ldr${index}-bar`).style.width = `${(value / ADC_MAX) * 100}%`;
   });
 
+  updateLightBalance(readings);
+
   const mean = readings.reduce((total, value) => total + value, 0) / readings.length;
   const spread = Math.max(...readings) - Math.min(...readings);
   el('mean').textContent = Math.round(mean).toLocaleString();
   el('spread').textContent = spread.toLocaleString();
+}
+
+function updateLightBalance(readings) {
+  const total = readings.reduce((sum, value) => sum + value, 0);
+  const marker = el('balance-marker');
+  const map = el('balance-map');
+
+  if (total === 0) {
+    marker.style.left = '50%';
+    marker.style.top = '50%';
+    el('balance-summary').textContent = 'No sensor response detected.';
+    el('horizontal-balance').textContent = 'No response';
+    el('vertical-balance').textContent = 'No response';
+    map.setAttribute('aria-label', 'Relative sensor response center; all readings are zero.');
+    return;
+  }
+
+  const left = readings[0] + readings[2];
+  const right = readings[1] + readings[3];
+  const top = readings[0] + readings[1];
+  const bottom = readings[2] + readings[3];
+  const horizontalOffset = (right - left) / total;
+  const verticalOffset = (bottom - top) / total;
+  const strongestResponse = Math.max(...readings);
+  const strongestIndexes = readings.reduce((indexes, value, index) => {
+    if (value === strongestResponse) {
+      indexes.push(index);
+    }
+    return indexes;
+  }, []);
+  const horizontalBias = Math.abs(horizontalOffset * 100).toFixed(1);
+  const verticalBias = Math.abs(verticalOffset * 100).toFixed(1);
+  const horizontalDirection = horizontalOffset === 0
+    ? 'Centered'
+    : `${horizontalOffset > 0 ? 'Right' : 'Left'} ${horizontalBias}%`;
+  const verticalDirection = verticalOffset === 0
+    ? 'Centered'
+    : `${verticalOffset > 0 ? 'Bottom' : 'Top'} ${verticalBias}%`;
+  const strongestSummary = strongestIndexes.length === readings.length
+    ? 'All four sensor responses are equal.'
+    : strongestIndexes.length === 1
+      ? `Strongest sensor response: ${SENSOR_POSITIONS[strongestIndexes[0]]}.`
+      : `Strongest sensor response is shared by ${strongestIndexes.map((index) => SENSOR_POSITIONS[index]).join(' and ')}.`;
+
+  marker.style.left = `${50 + horizontalOffset * 40}%`;
+  marker.style.top = `${50 + verticalOffset * 40}%`;
+  el('balance-summary').textContent = strongestSummary;
+  el('horizontal-balance').textContent = horizontalDirection;
+  el('vertical-balance').textContent = verticalDirection;
+  map.setAttribute(
+    'aria-label',
+    `Relative sensor response center. ${horizontalDirection} horizontally, ${verticalDirection} vertically.`,
+  );
 }
 
 function drawHistory() {
@@ -208,7 +263,7 @@ async function refresh() {
       el('samples').textContent = Math.floor(data.sample_count).toLocaleString();
       el('uptime').textContent = formatDuration(data.uptime_ms);
       el('chart-description').textContent =
-        `Latest readings — ${SENSOR_NAMES.map((name, index) => `${name}: ${data.ldr[index].toLocaleString()}`).join(' · ')}`;
+        `Latest readings — ${SENSOR_POSITIONS.map((position, index) => `${position}: ${data.ldr[index].toLocaleString()}`).join(' · ')}`;
 
       if (online) {
         history.push({ at: Date.now(), readings: [...data.ldr] });

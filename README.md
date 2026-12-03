@@ -19,6 +19,9 @@ target. The Netlify dashboard is available at your deployed site's URL.
   (0-4095), with each value shown as a percentage of the ADC range, plus the
   mean and max-to-min channel spread. These are raw sensor counts, not
   calibrated lux values.
+- A live sensor-response map that shows the relative ADC balance across the
+  four quadrants and highlights the strongest response. Its marker is not a
+  calibrated light direction.
 - Elevation and azimuth **commanded-angle estimates**. The STM32 reports each
   servo command as 0-1000, which the page scales to 0-180 degrees. SG90 servos
   do not report their actual shaft angle; actual feedback requires additional
