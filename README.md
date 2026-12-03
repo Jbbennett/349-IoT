@@ -111,7 +111,7 @@ idf.py -p PORT flash monitor
 
 Replace `PORT` with the ESP32 serial port. Once connected to Wi-Fi, the ESP32
 forwards each telemetry sample to Netlify. Open your deployed Netlify site to
-view the dashboard; it polls the Netlify telemetry API twice per second.
+view the dashboard; it polls the Netlify telemetry API four times per second.
 
 If MQTT is configured, telemetry is also published to the configured topic as
 JSON, including sensor readings, estimated servo angles, sample count, uptime,
@@ -122,7 +122,7 @@ local broker or add TLS before connecting to an untrusted network.
 
 In `idf.py menuconfig`, enable **Solar Tracker IoT → Generate synthetic
 telemetry (no STM32 required)**, then build and flash the ESP32 as usual. The
-ESP32 generates changing sample values twice per second and sends them
+ESP32 generates changing sample values four times per second and sends them
 through the normal Netlify/MQTT publishing path. The STM32 UART receiver is
 disabled, and the dashboard header labels the readings **SIMULATED TEST DATA**.
 Wi-Fi, the Netlify endpoint, and the matching Netlify secret are still
@@ -168,8 +168,8 @@ Deploy the dashboard:
 npx netlify deploy --prod
 ```
 
-The dashboard requests `/api/status` twice per second. The ESP32 can
-publish up to two signed HTTPS `POST` requests per second; a one-item queue
+The dashboard requests `/api/status` four times per second. The ESP32 can
+publish up to four signed HTTPS `POST` requests per second; a one-item queue
 keeps UART reception responsive and replaces queued readings with the latest
 sample if network requests fall behind. New dashboard values still depend on
 how often the STM32 supplies UART samples. The ESP32 payload is JSON, and its

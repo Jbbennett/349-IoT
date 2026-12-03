@@ -1,7 +1,7 @@
 const ADC_MAX = 4095;
 const HISTORY_LIMIT = 120;
 const HISTORY_WINDOW_MS = 60_000;
-const REFRESH_INTERVAL_MS = 500;
+const REFRESH_INTERVAL_MS = 250;
 const SENSOR_COLORS = ['#d3fb75', '#73e5bd', '#7caeff', '#ff9a79'];
 const SENSOR_POSITIONS = ['Top left', 'Top right', 'Bottom left', 'Bottom right'];
 const el = (id) => document.getElementById(id);
