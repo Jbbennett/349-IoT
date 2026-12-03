@@ -53,6 +53,8 @@ __main		proc
 			
 loop_read	bl readInputs		; Returns R4=PA4, R5=PA6, R6=PA7, R7=PB0
 
+			bl delay
+			
 			bl updtServo1		;adjusts the elevation of the panel based on sensor values
 			bl updtServo2		;adjusts the azimuth based on sensor values
 			bl sendTelemetry
@@ -65,6 +67,7 @@ loop_read	bl readInputs		; Returns R4=PA4, R5=PA6, R6=PA7, R7=PB0
 
 updtServo1  function
 			ldr r0, =TIM2
+			sub r5, r5, #2000
 			add r1, r4, r5	; total top 
 			add r2, r6, r7	; total bottom
 			subs r3, r1, r2	; top - bottom = (more up or down)
@@ -80,13 +83,13 @@ updtServo1  function
 valid1		cmp r3, #0
 			blt lower1
 			
-			add r10, r10, #1
+			add r10, r10, #10
 			cmp r10, #2000
 			movgt r10, #2000
 			str r10, [r0, #CCR1]
 			bx lr
 
-lower1      sub r10, r10, #1
+lower1      sub r10, r10, #10
             cmp r10, #1000
             movlt r10, #1000
             str r10, [r0, #CCR1]
@@ -110,13 +113,13 @@ updtServo2  function
 valid2		cmp r3, #0
 			blt lower2
 			
-			add r11, r11, #1
+			add r11, r11, #10
 			cmp r11, #2000
 			movgt r11, #2000
 			str r11, [r0, #CCR2]
 			bx lr
 			
-lower2		sub r11, r11, #1
+lower2		sub r11, r11, #10
             cmp r11, #1000
             movlt r11, #1000
             str r11, [r0, #CCR2]
@@ -274,7 +277,7 @@ initUART	function
 			str r1, [r0, #GPIO_AFRL]
 
 			ldr r0, =USART1
-			ldr r1, =0x08AE			; 115200 baud with 16 MHz HSI
+			ldr r1, =0x008B			; 115200 baud with 16 MHz HSI
 			str r1, [r0, #USART_BRR]
 			ldr r1, =0x2008			; Enable USART1 and transmitter
 			str r1, [r0, #USART_CR1]
@@ -400,4 +403,12 @@ sendTelemetry	function
 			pop {lr}
 			bx lr
 			endp
+				
+delay		function
+			ldr r0, =266667		; ~50 ms at 16 MHz (adjust higher to slow down)
+delay_loop	subs r0, r0, #1
+			bne delay_loop
+			bx lr
+			endp
+				
 			end
